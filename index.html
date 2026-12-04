@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>ARメッセージアルバム</title>
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    }
+    /* スタート画面（シンプルなデザイン・音声再生ロック解除用） */
+    #start-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(20, 20, 25, 0.88);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      z-index: 9999;
+      text-align: center;
+      padding: 24px;
+    }
+    #start-overlay h2 {
+      font-size: 20px;
+      margin-bottom: 12px;
+      letter-spacing: 0.08em;
+    }
+    #start-overlay p {
+      font-size: 14px;
+      line-height: 1.6;
+      color: #ddd;
+      margin-bottom: 28px;
+    }
+    #start-btn {
+      padding: 14px 36px;
+      font-size: 16px;
+      font-weight: bold;
+      color: #222;
+      background: #fff;
+      border: none;
+      border-radius: 30px;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+      cursor: pointer;
+    }
+    /* 音楽再生中に画面下部に小さく出るステータス表示 */
+    #audio-badge {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.7);
+      color: #fff;
+      padding: 8px 18px;
+      border-radius: 20px;
+      font-size: 13px;
+      display: none;
+      z-index: 1000;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- スタート画面 -->
+  <div id="start-overlay">
+    <h2>SECRET MESSAGE ALBUM</h2>
+    <p>カメラを起動して<br>アルバムのページにかざしてください</p>
+    <button id="start-btn">カメラを起動する</button>
+  </div>
+
+  <!-- 音楽再生中インジケーター -->
+  <div id="audio-badge">♪ 思い出のBGMを再生中...</div>
+
+  <!-- ARシーン（filterMinCF と filterBeta で手ブレを抑えてピタッと表示） -->
+  <a-scene
+    mindar-image="imageTargetSrc: ./targets.mind; uiScanning: yes; filterMinCF: 0.0001; filterBeta: 0.001;"
+    color-space="sRGB"
+    renderer="colorManagement: true, physicallyCorrectLights"
+    vr-mode-ui="enabled: false"
+    device-orientation-permission-ui="enabled: false"
+  >
+    <a-assets>
+      <!-- ① 個人ページ用の手書きメッセージ透過画像 -->
+      <img id="img-msg1" src="./msg1.png" crossorigin="anonymous" />
+      <!-- ② 思い出ページ用の装飾フレーム等（必要なら追加可能） -->
+    </a-assets>
+
+    <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+
+    <!-- ==========================================
+         【0番目】後輩メッセージページ（立体浮かび上がり）
+         ========================================== -->
+    <a-entity id="target-0" mindar-image-target="targetIndex: 0">
+      <!--
+        position="0 0 0.08" → 紙面から手前に少し浮かせて立体感を出す（Z軸: 0.08）
+        transparent="true" → 透過PNGの透明部分を抜く
+      -->
+      <a-image
+        id="ar-msg1"
+        src="#img-msg1"
+        position="0 0 0.08"
+        width="1"
+        height="1"
+        transparent="true"
+        opacity="0"
+      ></a-image>
+    </a-entity>
+
+    <!-- ==========================================
+         【1番目】思い出写真ページ（BGM・ボイス再生）
+         ========================================== -->
+    <a-entity id="target-1" mindar-image-target="targetIndex: 1">
+      <!-- 音楽メインのページでも、かざした反応が分かるように枠やテキストを軽く表示可能 -->
+      <a-text
+        value="Memories..."
+        align="center"
+        color="#ffffff"
+        position="0 -0.45 0.05"
+        width="1.8"
+      ></a-text>
+    </a-entity>
+  </a-scene>
+
+  <!-- 思い出ページ用の音声ファイル -->
+  <audio id="memory-audio" src="./memory.mp3" preload="auto" loop></audio>
+
+  <script>
+    const startOverlay = document.getElementById('start-overlay');
+    const startBtn = document.getElementById('start-btn');
+    const audioBadge = document.getElementById('audio-badge');
+    const memoryAudio = document.getElementById('memory-audio');
+
+    const target0 = document.getElementById('target-0');
+    const arMsg1 = document.getElementById('ar-msg1');
+    const imgMsg1 = document.getElementById('img-msg1');
+
+    const target1 = document.getElementById('target-1');
+
+    // 画像の縦横比に合わせてAR表示サイズを自動調整
+    imgMsg1.addEventListener('load', () => {
+      if (imgMsg1.naturalWidth && imgMsg1.naturalHeight) {
+        const aspect = imgMsg1.naturalHeight / imgMsg1.naturalWidth;
+        arMsg1.setAttribute('height', aspect);
+      }
+    });
+
+    // スタートボタン押下時：音声の再生許可を事前に取得（iOS Safari対策）
+    startBtn.addEventListener('click', () => {
+      startOverlay.style.display = 'none';
+      memoryAudio.play().then(() => {
+        memoryAudio.pause();
+        memoryAudio.currentTime = 0;
+      }).catch((e) => {
+        console.warn('Audio unlock waiting:', e);
+      });
+    });
+
+    // --- ① 個人ページ（targetIndex: 0）のイベント ---
+    target0.addEventListener('targetFound', () => {
+      // 0.8秒かけてフワッと浮かび上がるアニメーション
+      arMsg1.setAttribute('animation', {
+        property: 'opacity',
+        from: 0,
+        to: 1,
+        dur: 800,
+        easing: 'easeOutQuad'
+      });
+    });
+
+    target0.addEventListener('targetLost', () => {
+      // カメラから外れたら透明に戻す（次回かざした時にまたフワッと出る）
+      arMsg1.removeAttribute('animation');
+      arMsg1.setAttribute('opacity', 0);
+    });
+
+    // --- ② 思い出写真ページ（targetIndex: 1）のイベント ---
+    target1.addEventListener('targetFound', () => {
+      memoryAudio.play();
+      audioBadge.style.display = 'block';
+    });
+
+    target1.addEventListener('targetLost', () => {
+      memoryAudio.pause();
+      audioBadge.style.display = 'none';
+    });
+  </script>
+</body>
+</html>
